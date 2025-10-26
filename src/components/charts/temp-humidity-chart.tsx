@@ -2,7 +2,7 @@
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from "@/components/ui/chart";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, ResponsiveContainer } from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Legend } from 'recharts';
 import type { SensorData } from '@/lib/types';
 import { useMemo } from 'react';
 
@@ -70,7 +70,7 @@ export function TempHumidityChart({ data }: TempHumidityChartProps) {
                 cursor={false}
                 content={<ChartTooltipContent indicator="line" />}
               />
-              <ChartLegend content={<ChartLegendContent />} />
+              <Legend content={<ChartLegendContent />} />
               <Line
                 yAxisId="left"
                 dataKey="temperature"
