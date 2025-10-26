@@ -12,7 +12,6 @@ import { StatCard } from '@/components/stat-card';
 import { TempHumidityChart } from '@/components/charts/temp-humidity-chart';
 import { SoilMoistureChart } from '@/components/charts/soil-moisture-chart';
 import { DataTable } from '@/components/data-table';
-import { AiInsightCard } from '@/components/ai-insight-card';
 
 import { Thermometer, Droplets, Sprout, Database, FileDown, Trash2, Loader2, Signal, SignalLow, Play, Square, TestTubeDiagonal } from 'lucide-react';
 
@@ -232,10 +231,6 @@ export default function Dashboard() {
         </div>
       </div>
       
-       <div className="grid gap-6">
-         <AiInsightCard latestData={latestData} disabled={!isConnected} />
-       </div>
-
       <DataTable data={sortedData} />
 
       <AlertDialog open={isClearConfirmOpen} onOpenChange={setClearConfirmOpen}>
