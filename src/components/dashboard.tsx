@@ -5,7 +5,6 @@ import type { SensorData } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { StatCard } from '@/components/stat-card';
@@ -13,9 +12,10 @@ import { TempHumidityChart } from '@/components/charts/temp-humidity-chart';
 import { SoilMoistureChart } from '@/components/charts/soil-moisture-chart';
 import { DataTable } from '@/components/data-table';
 
-import { Thermometer, Droplets, Sprout, Database, FileDown, Trash2, Loader2, Signal, SignalLow, Play, Square, TestTubeDiagonal } from 'lucide-react';
+import { Thermometer, Droplets, Sprout, Database, FileDown, Trash2, TestTubeDiagonal, Signal, SignalLow } from 'lucide-react';
 
 const CHART_DATA_POINTS = 100;
+const FIREBASE_HOST = 'porosight-abd90-default-rtdb.firebaseio.com';
 
 // Helper to generate sample data
 const generateSampleData = (count = 50) => {
@@ -39,7 +39,7 @@ const generateSampleData = (count = 50) => {
 const exportToCsv = (data: SensorData[]) => {
   const headers = "timestamp,datetime,temperature,humidity,soil_moisture_percent,soil_moisture_raw";
   const rows = data.map(d =>
-    [d.timestamp, d.datetime, d.temperature, d.humidity, d.soil_moisture_percent, d.soil_moisture_raw].join(',')
+    [d.timestamp, d.datetime, d.temperature.toFixed(2), d.humidity.toFixed(2), d.soil_moisture_percent.toFixed(2), d.soil_moisture_raw].join(',')
   );
   const csvContent = "data:text/csv;charset=utf-8," + [headers, ...rows].join("\n");
   const encodedUri = encodeURI(csvContent);
@@ -54,12 +54,9 @@ const exportToCsv = (data: SensorData[]) => {
 
 
 export default function Dashboard() {
-  const [host, setHost] = useState<string>('');
-  const [tempHost, setTempHost] = useState<string>('');
   const [isConnected, setIsConnected] = useState<boolean>(false);
-  const [isConnecting, setIsConnecting] = useState<boolean>(false);
   const [data, setData] = useState<SensorData[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isClearConfirmOpen, setClearConfirmOpen] = useState<boolean>(false);
   const eventSourceRef = useRef<EventSource | null>(null);
   const { toast } = useToast();
@@ -68,47 +65,42 @@ export default function Dashboard() {
   const latestData = useMemo(() => sortedData[0] || null, [sortedData]);
   const chartData = useMemo(() => sortedData.slice(0, CHART_DATA_POINTS).reverse(), [sortedData]);
 
-  const handleConnect = async () => {
-    if (!tempHost) {
-      toast({ variant: 'destructive', title: 'Error', description: 'Firebase Host is required.' });
-      return;
-    }
-    setIsConnecting(true);
-    setIsLoading(true);
-
-    try {
-      const response = await fetch(`https://${tempHost}/sensor_logs.json`);
-      if (!response.ok) throw new Error(`Connection failed: ${response.statusText}`);
-      
-      const responseData = await response.json();
-      const parsedData = responseData ? Object.values(responseData) : [];
-      setData(parsedData as SensorData[]);
-      setHost(tempHost);
-      setIsConnected(true);
-      toast({ title: 'Success', description: 'Connected to Firebase.' });
-    } catch (error: any) {
-      toast({ variant: 'destructive', title: 'Connection Failed', description: error.message });
-      setIsConnected(false);
-    } finally {
-      setIsConnecting(false);
-      setIsLoading(false);
-    }
-  };
-  
   const handleDisconnect = () => {
     if (eventSourceRef.current) {
       eventSourceRef.current.close();
       eventSourceRef.current = null;
     }
     setIsConnected(false);
-    setHost('');
     toast({ title: 'Disconnected', description: 'Real-time connection closed.' });
   };
   
   useEffect(() => {
-    if (!isConnected || !host) return;
+    const connect = async () => {
+      setIsLoading(true);
+      try {
+        const response = await fetch(`https://${FIREBASE_HOST}/sensor_logs.json`);
+        if (!response.ok) throw new Error(`Connection failed: ${response.statusText}`);
+        
+        const responseData = await response.json();
+        const parsedData = responseData ? Object.values(responseData) : [];
+        setData(parsedData as SensorData[]);
+        setIsConnected(true);
+        toast({ title: 'Success', description: 'Connected to Firebase.' });
+      } catch (error: any) {
+        toast({ variant: 'destructive', title: 'Connection Failed', description: error.message });
+        setIsConnected(false);
+      } finally {
+        setIsLoading(false);
+      }
+    };
 
-    eventSourceRef.current = new EventSource(`https://${host}/sensor_logs.json`);
+    connect();
+  }, []);
+
+  useEffect(() => {
+    if (!isConnected) return;
+
+    eventSourceRef.current = new EventSource(`https://${FIREBASE_HOST}/sensor_logs.json`);
     
     eventSourceRef.current.addEventListener('put', (e) => {
       const eventData = JSON.parse(e.data);
@@ -132,16 +124,16 @@ export default function Dashboard() {
         eventSourceRef.current.close();
       }
     };
-  }, [isConnected, host]);
+  }, [isConnected]);
 
   const handleSeedData = async () => {
-    if (!host) {
+    if (!isConnected) {
        toast({ variant: 'destructive', title: 'Not Connected', description: 'Please connect to Firebase first.' });
        return;
     }
     try {
       const sampleData = generateSampleData();
-      const response = await fetch(`https://${host}/sensor_logs.json`, {
+      const response = await fetch(`https://${FIREBASE_HOST}/sensor_logs.json`, {
         method: 'PATCH',
         body: JSON.stringify(sampleData),
       });
@@ -154,12 +146,12 @@ export default function Dashboard() {
 
   const handleClearData = async () => {
     setClearConfirmOpen(false);
-    if (!host) {
+    if (!isConnected) {
        toast({ variant: 'destructive', title: 'Not Connected', description: 'Please connect to Firebase first.' });
        return;
     }
     try {
-      const response = await fetch(`https://${host}/sensor_logs.json`, { method: 'DELETE' });
+      const response = await fetch(`https://${FIREBASE_HOST}/sensor_logs.json`, { method: 'DELETE' });
       if (!response.ok) throw new Error('Failed to clear data.');
       setData([]);
       toast({ title: 'Success', description: 'All sensor data has been cleared.' });
@@ -173,31 +165,12 @@ export default function Dashboard() {
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Firebase Configuration</CardTitle>
-          <CardDescription>Enter your Firebase Realtime Database host to begin.</CardDescription>
+          <CardTitle>Firebase Data</CardTitle>
+          <CardDescription>
+            Displaying live data from <code className="font-code bg-muted px-1 py-0.5 rounded">{FIREBASE_HOST}</code>
+          </CardDescription>
         </CardHeader>
-        <CardContent>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <Input
-              placeholder="your-project-id-default-rtdb.firebaseio.com"
-              value={tempHost}
-              onChange={(e) => setTempHost(e.target.value)}
-              disabled={isConnected || isConnecting}
-              className="font-code"
-            />
-            {!isConnected ? (
-              <Button onClick={handleConnect} disabled={isConnecting || !tempHost}>
-                {isConnecting ? <Loader2 className="animate-spin" /> : <Play />}
-                Connect
-              </Button>
-            ) : (
-              <Button variant="destructive" onClick={handleDisconnect}>
-                <Square /> Disconnect
-              </Button>
-            )}
-          </div>
-        </CardContent>
-        <CardFooter className="flex-wrap gap-2 text-sm text-muted-foreground">
+        <CardContent className="flex flex-wrap gap-2 text-sm text-muted-foreground">
           <div className="flex items-center gap-2">
             Status:
             {isConnected ? 
@@ -212,13 +185,13 @@ export default function Dashboard() {
                <Button size="sm" variant="destructive" onClick={() => setClearConfirmOpen(true)} disabled={!data.length}><Trash2 /> Clear Data</Button>
             </div>
           )}
-        </CardFooter>
+        </CardContent>
       </Card>
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
         <StatCard title="Latest Temperature" value={latestData?.temperature.toFixed(1) ?? 'N/A'} unit="°C" icon={Thermometer} isLoading={isLoading} />
         <StatCard title="Latest Humidity" value={latestData?.humidity.toFixed(1) ?? 'N/A'} unit="%" icon={Droplets} isLoading={isLoading} />
-        <StatCard title="Latest Soil Moisture" value={latestData?.soil_moisture_percent ?? 'N/A'} unit="%" icon={Sprout} isLoading={isLoading} />
+        <StatCard title="Latest Soil Moisture" value={latestData?.soil_moisture_percent.toFixed(1) ?? 'N/A'} unit="%" icon={Sprout} isLoading={isLoading} />
         <StatCard title="Total Readings" value={data.length} icon={Database} isLoading={isLoading} />
       </div>
 

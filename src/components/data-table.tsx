@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
@@ -25,9 +25,12 @@ export function DataTable({ data }: DataTableProps) {
   const goToPreviousPage = () => setCurrentPage(prev => Math.max(prev - 1, 1));
   
   // Reset to page 1 if data changes and current page is out of bounds
-  if (currentPage > totalPages) {
-    setCurrentPage(1);
-  }
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(1);
+    }
+  }, [data, currentPage, totalPages]);
+
 
   return (
     <Card>
@@ -62,7 +65,7 @@ export function DataTable({ data }: DataTableProps) {
                 ) : (
                   <TableRow>
                     <TableCell colSpan={5} className="h-24 text-center">
-                      No data available. Connect to Firebase to get started.
+                      No data available. Waiting for connection...
                     </TableCell>
                   </TableRow>
                 )}
